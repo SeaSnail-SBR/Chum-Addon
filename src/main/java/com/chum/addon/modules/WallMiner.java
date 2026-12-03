@@ -24,50 +24,49 @@ import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import java.util.ArrayList;
 import java.util.List;
 
-
-
 public class WallMiner extends Module {
-    private final SettingGroup sgGeneral = settings.getDefaultGroup();
-    private final SettingGroup sgStorage = settings.createGroup("Matrix Storage");
+
+
+    //--- NEW DOUBLE MINE SECTION ---\\
+    private final SettingGroup sgDoubleMine = settings.createGroup("DoubleMine Settings"); //-- PLACEMENT TEST
+    //--- END NEW DOUBLE MINE SECTION ---\\
+
+    private final SettingGroup sgMovement = settings.createGroup("Movement Settings");
 
 
     //--- WALK TOGGLE ---\\
-    private final Setting<Boolean> walkForward = sgGeneral.add(new BoolSetting.Builder()
+    private final Setting<Boolean> walkForward = sgMovement.add(new BoolSetting.Builder()
         .name("walk-forward")
         .description("Automatically walks forward while mining.")
         .defaultValue(false)
         .build()
     );
 
-
     //--- FAST BREAK TOGGLE ---\\
-    private final Setting<Boolean> fastBreak = sgGeneral.add(new BoolSetting.Builder()
+    private final Setting<Boolean> fastBreak = sgMovement.add(new BoolSetting.Builder()
         .name("fast-break")
         .description("Instantly completes block destruction layers sequentially.")
         .defaultValue(false)
         .build()
     );
 
-
     //--- DOUBLE MINE TOGGLE ---\\
-    private final Setting<Boolean> doubleMine = sgGeneral.add(new BoolSetting.Builder()
+    private final Setting<Boolean> doubleMine = sgDoubleMine.add(new BoolSetting.Builder()
         .name("double-mine")
         .description("Forces a concurrent split packet mine on a secondary target.")
         .defaultValue(false)
         .build()
     );
 
-
-
     //new color pallet\\
-    private final Setting<SettingColor> target1Color = sgGeneral.add(new ColorSetting.Builder()
+    private final Setting<SettingColor> target1Color = sgDoubleMine.add(new ColorSetting.Builder()
         .name("target-1-color")
         .description("The color overlay for the primary mining target block.")
         .defaultValue(new SettingColor(255, 0, 0, 75)) // Default Transparent Red
         .build()
     );
 
-    private final Setting<SettingColor> target2Color = sgGeneral.add(new ColorSetting.Builder()
+    private final Setting<SettingColor> target2Color = sgDoubleMine.add(new ColorSetting.Builder()
         .name("target-2-color")
         .description("The color overlay for the secondary double-mine target block.")
         .defaultValue(new SettingColor(0, 0, 255, 75)) // Default Transparent Blue
@@ -75,9 +74,8 @@ public class WallMiner extends Module {
     );
     //end new color pallet\\
 
-
     // --- NEW SLIDER FOR DISTANCE AHEAD --- \\
-    private final Setting<Integer> maxDistanceAhead = sgGeneral.add(new IntSetting.Builder()
+    private final Setting<Integer> maxDistanceAhead = sgMovement.add(new IntSetting.Builder()
         .name("distance-ahead")
         .description("How many blocks ahead of you to mine the 7x7 grid.")
         .defaultValue(3)
@@ -90,7 +88,6 @@ public class WallMiner extends Module {
 // --- END SLIDER ADDITION --- \\
 
 
-
     private final Setting<Boolean>[] matrixSettings = new Setting[49];
     private final WCheckbox[] uiCheckboxCache = new WCheckbox[49];
 
@@ -101,8 +98,6 @@ public class WallMiner extends Module {
     //---* End Tracking variables to stop audio machine-gun spam *---\\
 
 
-
-
     public WallMiner(Category category) {
         super(category, "wall-miner", "Digs a selectable 7x7 grid layout in front of you.");
 
@@ -111,7 +106,7 @@ public class WallMiner extends Module {
             int col = (i % 7) + 1;
             String label = "R" + row + " C" + col;
 
-            matrixSettings[i] = sgStorage.add(new BoolSetting.Builder()
+            matrixSettings[i] = sgMovement.add(new BoolSetting.Builder()
                 .name("matrix-" + row + "-" + col)
                 .description("Toggle for " + label)
                 .defaultValue(true)
@@ -125,8 +120,9 @@ public class WallMiner extends Module {
     public WWidget getWidget(GuiTheme theme) {
         WVerticalList list = theme.verticalList();
 
-        list.add(theme.settings(settings));
         list.add(theme.label("--- 7x7 Mining Grid Pattern ---"));
+        list.add(theme.label("         -- Select Pattern -- "));
+
 
         WHorizontalList buttonRow = list.add(theme.horizontalList()).widget();
 
@@ -215,22 +211,22 @@ public class WallMiner extends Module {
 
         boolean blocksLeftToMine = (target1 != null);
 
-        // Target 1 Mining Sequence
+        //--- Target 1 Mining Sequence ---\\
         if (target1 != null) {
             Direction side = facing.getOpposite();
             BlockState state1 = mc.world.getBlockState(target1);
 
-            // Check if this is a brand-new target block
+            //--- Check if this is a brand-new target block ---\\
             if (!target1.equals(lastTarget1)) {
                 // Send standard initialization
                 mc.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.START_DESTROY_BLOCK, target1, side));
                 mc.player.swingHand(Hand.MAIN_HAND);
 
                 if (isFastBreakEnabled) {
-                    // Send instant completion packet ONCE per block
+                    //--- Send instant completion packet ONCE per block ---\\
                     mc.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK, target1, side));
 
-                    // Audio Fix: Play the break audio ONCE per block
+                    //--- Audio Fix: Play the break audio ONCE per block ---\\
                     if (!state1.isAir()) {
                         mc.world.playSound(mc.player, target1, state1.getSoundGroup().getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
                     }
@@ -239,7 +235,7 @@ public class WallMiner extends Module {
                 lastTarget1 = target1;
             }
 
-            // Continuous mining progress if fast-break is turned OFF
+            //--- Continuous mining progress if fast-break is turned OFF ---\\
             if (!isFastBreakEnabled) {
                 mc.interactionManager.updateBlockBreakingProgress(target1, side);
             }
@@ -247,18 +243,18 @@ public class WallMiner extends Module {
             lastTarget1 = null;
         }
 
-        // Target 2 (Double Mine) Sequence
+        //--- Target 2 (Double Mine) Sequence ---\\
         if (isDoubleMineEnabled && target2 != null) {
             Direction side = facing.getOpposite();
             BlockState state2 = mc.world.getBlockState(target2);
 
-            // Only double mine if it's a completely new secondary target block
+            //--- Only double mine if it's a completely new secondary target block ---\\
             if (!target2.equals(lastTarget2)) {
                 mc.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.START_DESTROY_BLOCK, target2, side));
                 mc.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK, target2, side));
                 mc.player.swingHand(Hand.MAIN_HAND);
 
-                // Audio Fix: Manually play the matching break audio for the background split-packet break
+                //--- Audio Fix: Manually play the matching break audio for the background split-packet break ---\\
                 if (!state2.isAir()) {
                     mc.world.playSound(mc.player, target2, state2.getSoundGroup().getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
                 }
@@ -269,14 +265,11 @@ public class WallMiner extends Module {
         }
 
 
-
-
-
-//updated \\
+//--- updated ---\\
         if (walkForward.get()) {
             long windowHandle = mc.getWindow().getHandle();
 
-            // Query raw hardware window states directly using GLFW codes to avoid feedback loops
+            //--- Query raw hardware window states directly using GLFW codes to avoid feedback loops ---\\
             boolean physicallyPressingW = net.minecraft.client.util.InputUtil.isKeyPressed(windowHandle, 87);  // GLFW_KEY_W is 87
             boolean physicallyPressingS = net.minecraft.client.util.InputUtil.isKeyPressed(windowHandle, 83);  // GLFW_KEY_S is 83
             boolean physicallyPressingA = net.minecraft.client.util.InputUtil.isKeyPressed(windowHandle, 65);  // GLFW_KEY_A is 65
@@ -285,30 +278,28 @@ public class WallMiner extends Module {
             boolean holdingManualMovement = physicallyPressingW || physicallyPressingS || physicallyPressingA || physicallyPressingD;
 
             if (holdingManualMovement) {
-                // If you are physically pressing keys, let vanilla KeyBinding handle your movement naturally
-                // If auto-walk was forcing W down, release it so your other keys work right away
+                //--- If you are physically pressing keys, let vanilla KeyBinding handle your movement naturally ---\\
+                //--- If auto-walk was forcing W down, release it so your other keys work right away  ---\\
                 if (!physicallyPressingW && mc.options.forwardKey.isPressed()) {
                     mc.options.forwardKey.setPressed(false);
                 }
             } else {
-                // Only let auto-walk run if your hands are completely off WASD
+                //--- Only let auto-walk run if your hands are completely off WASD ---\\
                 BlockPos directlyInFrontEye = playerPos.offset(facing).up();
                 BlockPos directlyInFrontFoot = playerPos.offset(facing);
 
                 boolean pathClear = mc.world.getBlockState(directlyInFrontEye).isAir()
                     && mc.world.getBlockState(directlyInFrontFoot).isAir();
 
-                // Automatically walk forward only when grid layer is completely cleared
+                //--- Automatically walk forward only when grid layer is completely cleared ---\\
                 mc.options.forwardKey.setPressed(pathClear && !blocksLeftToMine);
             }
         }
     }
-//end update\\
+//--- end update ---\\
 
 
-
-
-//new update - visual highlights\\
+//--- new update - visual highlights ---\\
     @EventHandler
     private void onRender3D(Render3DEvent event) {
         if (mc.world == null || mc.player == null) return;
@@ -334,11 +325,11 @@ public class WallMiner extends Module {
             }
         }
 
-        // Pulls custom options cleanly from your Meteor GUI settings menu
+        //--- Pulls custom options cleanly from your Meteor GUI settings menu ---\\
         SettingColor t1Color = target1Color.get();
         SettingColor t2Color = target2Color.get();
 
-        // Render custom colored boxes over active blocks
+        //--- Render custom colored boxes over active blocks ---\\
         if (target1 != null && !mc.world.getBlockState(target1).isAir()) {
             event.renderer.box(target1, t1Color, t1Color, ShapeMode.Both, 0);
         }
@@ -347,11 +338,7 @@ public class WallMiner extends Module {
             event.renderer.box(target2, t2Color, t2Color, ShapeMode.Both, 0);
         }
     }
-//end new visual update\\
-
-
-
-
+//--- end new visual update ---\\
 
 
     private List<BlockPos> getMiningGrid(BlockPos playerPos, Direction facing) {
@@ -359,14 +346,9 @@ public class WallMiner extends Module {
         int rX = facing.getOffsetZ();
         int rZ = -facing.getOffsetX();
 
-
-
-
         // --- NEW DISTANCE SLIDER --- \\
         for (int distanceAhead = 1; distanceAhead <= maxDistanceAhead.get(); distanceAhead++) {
        // --- END NEW DISTANCE SLIDER --- \\
-
-
 
 
             boolean blocksFoundInLayer = false;
