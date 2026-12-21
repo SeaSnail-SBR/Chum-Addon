@@ -31,6 +31,9 @@ public class ChumAddon extends MeteorAddon {
             Modules.get().add(new XCarry(CATEGORY));
             Modules.get().add(new SlowWalkSneak(CATEGORY));
             Modules.get().add(new BlockDisguise(CATEGORY));
+            Modules.get().add(new NoUnsecureToast(CATEGORY));
+            Modules.get().add(new FloorMaster(CATEGORY));
+            Modules.get().add(new HealthBar(CATEGORY));
 
 
             // Commands \\

@@ -5,7 +5,6 @@
 package com.chum.addon.modules;
 
 
-
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import net.minecraft.block.Block;
@@ -14,8 +13,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import java.util.List;
 import java.util.Set;
-
-
 
 public class TracerGroup {
     public final Setting<Set<EntityType<?>>> entities;
@@ -26,9 +23,13 @@ public class TracerGroup {
     public final Setting<Double> thickness;
     public final Setting<Boolean> enabled;
 
+    public final String groupName;
+    public boolean expanded = true;
 
     public TracerGroup(Settings settings, String groupName, SettingColor defaultColor) {
         SettingGroup sg = settings.createGroup(groupName);
+        this.groupName = groupName;
+
 
         this.entities = sg.add(new EntityTypeListSetting.Builder()
             .name("entities")
@@ -108,3 +109,4 @@ public class TracerGroup {
         return blocks.get().contains(block);
     }
 }
+

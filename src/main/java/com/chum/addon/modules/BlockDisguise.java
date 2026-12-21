@@ -1,10 +1,15 @@
 package com.chum.addon.modules;
 
+import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.gui.GuiTheme;
 import meteordevelopment.meteorclient.gui.WidgetScreen;
 import meteordevelopment.meteorclient.gui.widgets.WWidget;
 import meteordevelopment.meteorclient.gui.widgets.containers.WHorizontalList;
+import meteordevelopment.meteorclient.gui.widgets.containers.WSection;
+import meteordevelopment.meteorclient.gui.widgets.containers.WTable;
 import meteordevelopment.meteorclient.gui.widgets.containers.WVerticalList;
+import meteordevelopment.meteorclient.gui.widgets.input.WDropdown;
+import meteordevelopment.meteorclient.gui.widgets.input.WTextBox;
 import meteordevelopment.meteorclient.gui.widgets.pressable.WButton;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.modules.Category;
@@ -12,7 +17,11 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +31,73 @@ public class BlockDisguise extends Module {
     private final SettingGroup sgDeepslateOres = settings.createGroup("Deepslate Ores");
     private final SettingGroup sgNether = settings.createGroup("Nether");
 
+    // --- Collapse States & Profile Manager --- \\
+    public boolean bedrockExpanded = true;
+    public boolean oresExpanded = true;
+    public boolean deepslateOresExpanded = true;
+    public boolean netherExpanded = true;
+    public boolean profilesExpanded = true;
+    public boolean resetExpanded = true;
+    public boolean bindExpanded = true;
+    public String selectedProfile = "";
+
+    public File getProfilesFolder() {
+        File folder = new File(MeteorClient.FOLDER, "block-manager-profiles");
+        if (!folder.exists()) folder.mkdirs();
+        return folder;
+    }
+
+    public List<String> getProfileNames() {
+        List<String> names = new ArrayList<>();
+        File[] files = getProfilesFolder().listFiles((dir, name) -> name.endsWith(".nbt"));
+        if (files != null) {
+            for (File f : files) {
+                names.add(f.getName().substring(0, f.getName().length() - 4));
+            }
+        }
+        names.sort(String::compareToIgnoreCase);
+        return names;
+    }
+
+    public void saveProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        String clean = name.trim().replaceAll("[^a-zA-Z0-9 _-]", "");
+        if (clean.isEmpty()) return;
+        try {
+            Path path = new File(getProfilesFolder(), clean + ".nbt").toPath();
+            NbtIo.write(settings.toTag(), path);
+            selectedProfile = clean;
+            info("Saved profile '" + clean + "'.");
+        } catch (Exception e) {
+            error("Failed to save profile: " + e.getMessage());
+        }
+    }
+
+    public void loadProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        File file = new File(getProfilesFolder(), name + ".nbt");
+        if (!file.exists()) return;
+        try {
+            NbtCompound tag = NbtIo.read(file.toPath());
+            if (tag != null) {
+                settings.fromTag(tag);
+                selectedProfile = name;
+                refreshGuiAndChunks();
+                info("Loaded profile '" + name + "'.");
+            }
+        } catch (Exception e) {
+            error("Failed to load profile: " + e.getMessage());
+        }
+    }
+
+    public void deleteProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        File file = new File(getProfilesFolder(), name + ".nbt");
+        if (file.exists() && file.delete()) {
+            if (selectedProfile.equals(name)) selectedProfile = "";
+            info("Deleted profile '" + name + "'.");
+        }
+    }
 
     // --- Bedrock Settings --- \\
     public final Setting<Boolean> replaceBedrock = sgBedrock.add(new BoolSetting.Builder()
@@ -39,7 +115,6 @@ public class BlockDisguise extends Module {
         .onChanged(block -> reloadChunks())
         .build()
     );
-
 
     // --- Regular Ore Settings --- \\
     public final Setting<Boolean> replaceOres = sgOres.add(new BoolSetting.Builder()
@@ -69,12 +144,14 @@ public class BlockDisguise extends Module {
             Blocks.REDSTONE_ORE,
             Blocks.EMERALD_ORE,
             Blocks.LAPIS_ORE,
-            Blocks.DIAMOND_ORE
+            Blocks.DIAMOND_ORE,
+            Blocks.NETHER_GOLD_ORE,
+            Blocks.NETHER_QUARTZ_ORE,
+            Blocks.ANCIENT_DEBRIS
         )
         .onChanged(list -> reloadChunks())
         .build()
     );
-
 
     // --- Deepslate Ore Settings --- \\
     public final Setting<Boolean> replaceDeepslateOres = sgDeepslateOres.add(new BoolSetting.Builder()
@@ -110,8 +187,6 @@ public class BlockDisguise extends Module {
         .build()
     );
 
-
-
     //--- NEW NETHER SECTION ---\\
     // --- Nether Settings ---
     public final Setting<Boolean> replaceNether = sgNether.add(new BoolSetting.Builder()
@@ -146,11 +221,6 @@ public class BlockDisguise extends Module {
     );
     //--- END NEW NETHER SECTION ---\\
 
-
-
-
-
-
     // --- Custom Sections 1 to 4 ---
     public final List<CustomRule> customRules = new ArrayList<>();
 
@@ -167,6 +237,7 @@ public class BlockDisguise extends Module {
         public final Setting<Boolean> enabled;
         public final Setting<Block> replacement;
         public final Setting<List<Block>> targets;
+        public boolean expanded = false;
 
         public CustomRule(int index) {
             group = settings.createGroup("Custom " + index, false);
@@ -201,10 +272,10 @@ public class BlockDisguise extends Module {
             replacement.reset();
             targets.reset();
             group.sectionExpanded = false;
+            expanded = false;
         }
+
     }
-
-
 
     //--- NEW HELPER XRAY HOLE BUG ---\\
     public BlockState getReplacementState(BlockState original) {
@@ -241,15 +312,60 @@ public class BlockDisguise extends Module {
     }
     //--- END P2 - HELPER FOR UNDER TREE STUMP BLOCK ---\\
 
-
-
     @Override
     public WWidget getWidget(GuiTheme theme) {
         WVerticalList container = theme.verticalList();
 
+        // --- Profiles Section (Above Reset Divider) --- \\
+        WSection profilesSection = container.add(theme.section("Profiles", profilesExpanded)).expandX().padTop(3.75).widget(); // ABOVE THE PROFILE SECTION BAR & BELOW THE INSIDE SECTION  .padTop(3.75) BELOW THE DIVIDER ABOVE PROFILE DROPDOWN BAR
+        profilesSection.action = () -> profilesExpanded = profilesSection.isExpanded();
+
+        WTable profileTable = profilesSection.add(theme.table()).expandX().padTop(10).padBottom(14).widget(); //<-- INSIDE THE PROFILE SECTION <-----.padTop(10).padBottom(8.5) if line 364 is 12
+
+        // Row 1: Profile Name + Save
+        profileTable.add(theme.label("Name:"));  //goes around button rows - even between them
+        WTextBox nameBox = profileTable.add(theme.textBox(selectedProfile)).minWidth(140).expandX().padTop(6).widget();
+        WButton saveBtn = profileTable.add(theme.button("Save")).padTop(6).widget();
+        saveBtn.action = () -> {
+            saveProfile(nameBox.get());
+            refreshGuiAndChunks();
+        };
+        profileTable.row();
+
+        // Row 2: Saved Profiles Dropdown + Load & Delete
+        List<String> profiles = getProfileNames();
+        if (profiles.isEmpty()) profiles.add("None");
+        String initial = profiles.contains(selectedProfile) ? selectedProfile : profiles.get(0);
+
+        profileTable.add(theme.label("Saved:"));
+        WDropdown<String> dropdown = profileTable.add(theme.dropdown(profiles.toArray(new String[0]), initial)).expandX().widget();
+
+        WHorizontalList btnList = profileTable.add(theme.horizontalList()).widget();
+        WButton loadBtn = btnList.add(theme.button("Load")).widget();
+        loadBtn.action = () -> {
+            String picked = dropdown.get();
+            if (!"None".equals(picked)) loadProfile(picked);
+        };
+
+        WButton deleteBtn = btnList.add(theme.button("Delete")).widget();
+        deleteBtn.action = () -> {
+            String picked = dropdown.get();
+            if (!"None".equals(picked)) {
+                deleteProfile(picked);
+                refreshGuiAndChunks();
+            }
+        };
+        profileTable.cells.get(profileTable.cells.size() - 1).padBottom(0); //below the profile button rows even between them <--.padBottom(12) affects line 329 .padTop(10).padBottom(8.5) if padded here
+
+        // --- Divider above Reset Section --- \\
+        container.add(theme.horizontalSeparator()).expandX().padTop(2.75).padBottom(3.5);
+
+        // --- Collapsible Reset Section --- \\
+        WSection resetSection = container.add(theme.section("Reset", resetExpanded)).expandX().widget();
+        resetSection.action = () -> resetExpanded = resetSection.isExpanded();
 
         //--- Row 1: Bedrock, Ores, Deepslate ---\\
-        WHorizontalList row1 = container.add(theme.horizontalList()).widget();
+        WHorizontalList row1 = resetSection.add(theme.horizontalList()).padTop(14).padBottom(3.75).widget(); // around 1st reset row
 
         WButton resetBedrock = row1.add(theme.button("Reset Bedrock")).widget();
         resetBedrock.action = () -> {
@@ -274,9 +390,6 @@ public class BlockDisguise extends Module {
             refreshGuiAndChunks();
         };
 
-
-
-
         //--- New Nether Buttons ---\\
         WButton resetNether = row1.add(theme.button("Reset Nether")).widget();
         resetNether.action = () -> {
@@ -287,10 +400,8 @@ public class BlockDisguise extends Module {
         };
         //--- End New Nether Buttons ---\\
 
-
-
         //--- Row 2: Separate Reset Custom 1-4 buttons ---\\
-        WHorizontalList row2 = container.add(theme.horizontalList()).widget();
+        WHorizontalList row2 = resetSection.add(theme.horizontalList()).padBottom(14).widget(); // around 2nd reset row
 
         for (int i = 0; i < customRules.size(); i++) {
             final int index = i;
@@ -300,6 +411,9 @@ public class BlockDisguise extends Module {
                 refreshGuiAndChunks();
             };
         }
+
+        // --- Divider between Reset and Bind --- \\
+        container.add(theme.horizontalSeparator()).expandX().padTop(2.5).padBottom(3.75);
 
         return container;
     }
@@ -323,11 +437,47 @@ public class BlockDisguise extends Module {
         });
     }
 
+    // --- Save & Restore Collapse States Across Restarts --- \\
+    @Override
+    public NbtCompound toTag() {
+        NbtCompound tag = super.toTag();
+        tag.putBoolean("bedrockExpanded", bedrockExpanded);
+        tag.putBoolean("oresExpanded", oresExpanded);
+        tag.putBoolean("deepslateOresExpanded", deepslateOresExpanded);
+        tag.putBoolean("netherExpanded", netherExpanded);
+        tag.putBoolean("profilesExpanded", profilesExpanded);
+        tag.putBoolean("resetExpanded", resetExpanded);
+        tag.putBoolean("bindExpanded", bindExpanded);
+        tag.putString("selectedProfile", selectedProfile);
+        for (int i = 0; i < customRules.size(); i++) {
+            tag.putBoolean("customExpanded_" + i, customRules.get(i).expanded);
+        }
+        return tag;
+    }
+
+    @Override
+    public Module fromTag(NbtCompound tag) {
+        if (tag.contains("bedrockExpanded")) bedrockExpanded = tag.getBoolean("bedrockExpanded");
+        if (tag.contains("oresExpanded")) oresExpanded = tag.getBoolean("oresExpanded");
+        if (tag.contains("deepslateOresExpanded")) deepslateOresExpanded = tag.getBoolean("deepslateOresExpanded");
+        if (tag.contains("netherExpanded")) netherExpanded = tag.getBoolean("netherExpanded");
+        if (tag.contains("profilesExpanded")) profilesExpanded = tag.getBoolean("profilesExpanded");
+        if (tag.contains("resetExpanded")) resetExpanded = tag.getBoolean("resetExpanded");
+        if (tag.contains("bindExpanded")) bindExpanded = tag.getBoolean("bindExpanded");
+        if (tag.contains("selectedProfile")) selectedProfile = tag.getString("selectedProfile");
+        for (int i = 0; i < customRules.size(); i++) {
+            String key = "customExpanded_" + i;
+            if (tag.contains(key)) {
+                customRules.get(i).expanded = tag.getBoolean(key);
+                customRules.get(i).group.sectionExpanded = customRules.get(i).expanded;
+            }
+        }
+        return super.fromTag(tag);
+    }
+
     private void reloadChunks() {
         if (mc.worldRenderer != null) {
             mc.worldRenderer.reload();
         }
     }
 }
-
-

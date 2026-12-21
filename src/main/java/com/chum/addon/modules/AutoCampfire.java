@@ -1,6 +1,8 @@
 package com.chum.addon.modules;
 
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.gui.GuiTheme;
+import meteordevelopment.meteorclient.gui.widgets.WWidget;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Module;
@@ -10,24 +12,24 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.CampfireBlockEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+
 import java.util.Arrays;
 import java.util.List;
 
-
-
 public class AutoCampfire extends Module {
-
+    // 1. Define your settings
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
 
     private final Setting<List<Item>> selectableFood = sgGeneral.add(new ItemListSetting.Builder()
         .name("food-items")
         .description("Selectable raw foods to automatically cook.")
-        .defaultValue(Arrays.asList(Items.PORKCHOP, Items.BEEF, Items.CHICKEN, Items.MUTTON, Items.RABBIT, Items.COD, Items.SALMON, Items.POTATO))
+        .defaultValue(Arrays.asList(Items.PORKCHOP, Items.BEEF, Items.CHICKEN, Items.MUTTON, Items.RABBIT, Items.COD, Items.SALMON, Items.POTATO, Items.KELP))
         .build()
     );
 
@@ -36,7 +38,7 @@ public class AutoCampfire extends Module {
         .description("Interaction range to campfires.")
         .defaultValue(4.5)
         .min(1.0)
-        .max(6.0)
+        .max(7.0)
         .build()
     );
 
@@ -51,16 +53,48 @@ public class AutoCampfire extends Module {
 
     private int ticksPassed = 0;
 
-
     public AutoCampfire(Category category) {
-        super(category, "AutoCampfire", "A Way To Continually Cook Food Automatically.");
+        // You can register this under Categories.Misc or Categories.Automation
+        super(category, "AutoCampfire", "A Way To Cook Food.");
     }
-
 
     @Override
     public void onActivate() {
         ticksPassed = 0;
     }
+
+    /**
+     *  \/ ADDED FOR A PADDED DIVIDER UNDER GENERAL SECTION \/
+     */
+    @Override  //<-- only adds the divider = no padding -->\\ SEE MIXIN //
+    public WWidget getWidget(GuiTheme theme) {
+        return theme.horizontalSeparator();
+    }
+
+    /**
+     *  \/ ADDED FOR A SAVING SECTION COLLAPSE STATE \/
+     */
+    public boolean generalExpanded = true;
+    public boolean bindExpanded = true;
+
+    @Override
+    public NbtCompound toTag() {
+        NbtCompound tag = super.toTag();
+        tag.putBoolean("generalExpanded", generalExpanded);
+        tag.putBoolean("bindExpanded", bindExpanded);
+        return tag;
+    }
+
+    @Override
+    public Module fromTag(NbtCompound tag) {
+        if (tag.contains("generalExpanded")) generalExpanded = tag.getBoolean("generalExpanded");
+        if (tag.contains("bindExpanded")) bindExpanded = tag.getBoolean("bindExpanded");
+        return super.fromTag(tag);
+    }
+
+    /**
+     *     /\ END ADDED FOR A PADDED DIVIDER UNDER GENERAL SECTION /\
+     */
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
@@ -114,8 +148,6 @@ public class AutoCampfire extends Module {
             }
         }
     }
-
-
 
     private boolean hasFreeSlot(CampfireBlockEntity campfire) {
         // Campfires hold up to 4 items. Let's see if any slot is empty.

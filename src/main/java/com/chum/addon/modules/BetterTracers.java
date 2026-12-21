@@ -5,8 +5,11 @@
 
 package com.chum.addon.modules;
 
+import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.settings.Settings;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
@@ -16,22 +19,96 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.util.math.BlockPos;
+
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 
-
 public class BetterTracers extends Module {
     private final List<TracerGroup> groups = new ArrayList<>();
     private final List<CachedBlock> cachedBlocks = new ArrayList<>();
     private int scanTimer = 0;
+    private final Settings customSettings = new Settings();
 
+    //--- new setup - spacing and dividers and profiles --\\
+    public boolean profilesExpanded = true;
+    public boolean bindExpanded = true;
+    public String selectedProfile = "";
+
+    public List<TracerGroup> getGroups() {
+        return groups;
+    }
+
+    public File getProfilesFolder() {
+        File folder = new File(MeteorClient.FOLDER, "better-tracers-profiles");
+        if (!folder.exists()) folder.mkdirs();
+        return folder;
+    }
+
+    public List<String> getProfileNames() {
+        List<String> names = new ArrayList<>();
+        File[] files = getProfilesFolder().listFiles((dir, name) -> name.endsWith(".nbt"));
+        if (files != null) {
+            for (File f : files) {
+                names.add(f.getName().substring(0, f.getName().length() - 4));
+            }
+        }
+        names.sort(String::compareToIgnoreCase);
+        return names;
+    }
+
+    public void saveProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        String clean = name.trim().replaceAll("[^a-zA-Z0-9 _-]", "");
+        if (clean.isEmpty()) return;
+        try {
+            Path path = new File(getProfilesFolder(), clean + ".nbt").toPath();
+            NbtIo.write(settings.toTag(), path);
+            selectedProfile = clean;
+            info("Saved profile '" + clean + "'.");
+        } catch (Exception e) {
+            error("Failed to save profile: " + e.getMessage());
+        }
+    }
+
+    public void loadProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        File file = new File(getProfilesFolder(), name + ".nbt");
+        if (!file.exists()) return;
+        try {
+            NbtCompound tag = NbtIo.read(file.toPath());
+            if (tag != null) {
+                settings.fromTag(tag);
+                selectedProfile = name;
+                cachedBlocks.clear();
+                info("Loaded profile '" + name + "'.");
+            }
+        } catch (Exception e) {
+            error("Failed to load profile: " + e.getMessage());
+        }
+    }
+
+    public void deleteProfile(String name) {
+        if (name == null || name.isBlank()) return;
+        File file = new File(getProfilesFolder(), name + ".nbt");
+        if (file.exists() && file.delete()) {
+            if (selectedProfile.equals(name)) selectedProfile = "";
+            info("Deleted profile '" + name + "'.");
+        }
+    }
+//--- end new setup - spacing and dividers and profiles --\\
 
     public BetterTracers(Category category) {
         super(category, "BetterTracers", "A highly configurable group-based tracers module.");
+
+        SettingGroup sgProfiles = settings.createGroup("Profiles");
 
         groups.add(new TracerGroup(settings, "Group Alpha", new SettingColor(125, 125, 125, 255)));
         groups.add(new TracerGroup(settings, "Group Beta", new SettingColor(255, 0, 0, 255)));
@@ -51,6 +128,34 @@ public class BetterTracers extends Module {
     @Override
     public void onDeactivate() {
         cachedBlocks.clear();
+    }
+
+    @Override
+    public NbtCompound toTag() {
+        NbtCompound tag = super.toTag();
+        tag.put("customSettings", customSettings.toTag());
+        tag.putBoolean("profilesExpanded", profilesExpanded);
+        tag.putBoolean("bindExpanded", bindExpanded);
+        tag.putString("selectedProfile", selectedProfile);
+        for (TracerGroup group : groups) {
+            tag.putBoolean("groupExpanded_" + group.groupName, group.expanded);
+        }
+        return tag;
+    }
+
+    @Override
+    public Module fromTag(NbtCompound tag) {
+        if (tag.contains("customSettings")) {
+            customSettings.fromTag(tag.getCompound("customSettings"));
+        }
+        if (tag.contains("profilesExpanded")) profilesExpanded = tag.getBoolean("profilesExpanded");
+        if (tag.contains("bindExpanded")) bindExpanded = tag.getBoolean("bindExpanded");
+        if (tag.contains("selectedProfile")) selectedProfile = tag.getString("selectedProfile");
+        for (TracerGroup group : groups) {
+            String key = "groupExpanded_" + group.groupName;
+            if (tag.contains(key)) group.expanded = tag.getBoolean(key);
+        }
+        return super.fromTag(tag);
     }
 
     @EventHandler
@@ -159,34 +264,6 @@ public class BetterTracers extends Module {
         }
     }
 
-
-
-
-
-//original\\
-//    private void drawTracer(Render3DEvent event, double tx, double ty, double tz, SettingColor color, double thickness) {
-//        double ox = RenderUtils.center.x;
-//        double oy = RenderUtils.center.y;
-//        double oz = RenderUtils.center.z;
-
-//        event.renderer.line(ox, oy, oz, tx, ty, tz, color);
-
-//        int extraLines = (int) Math.round(thickness) - 1;
-//        if (extraLines <= 0) return;
-
-//        double step = 0.030;
-//        for (int i = 1; i <= extraLines; i++) {
-//            double offset = i * step;
-//            event.renderer.line(ox, oy, oz, tx + offset, ty, tz, color);
-//            event.renderer.line(ox, oy, oz, tx - offset, ty, tz, color);
-//            event.renderer.line(ox, oy, oz, tx, ty + offset, tz, color);
-//            event.renderer.line(ox, oy, oz, tx, ty - offset, tz, color);
-//        }
-//    }
-//end original\\
-
-
-
     //added after\\
     private void drawTracer(Render3DEvent event, double tx, double ty, double tz, SettingColor color, double thickness) {
         double ox = RenderUtils.center.x;
@@ -200,7 +277,7 @@ public class BetterTracers extends Module {
 
         // Constant 4 outer lines regardless of slider value (zero FPS drop at max 10.0)
         // Scales spread smoothly from 0.004 at thickness 2.0 up to 0.040 at thickness 10.0
-                 //----//defaults--\/1.0---\/0.0045\\-----\\new dbl-spread= 0.05) *0.0015;\\
+        //----//defaults--\/1.0---\/0.0045\\-----\\new dbl-spread= 0.05) *0.0015;\\
         double spread = (thickness - 0.05) * 0.0012;
 
         event.renderer.line(ox, oy, oz, tx + spread, ty + spread, tz, color);
@@ -209,10 +286,6 @@ public class BetterTracers extends Module {
         event.renderer.line(ox, oy, oz, tx - spread, ty + spread, tz, color);
     }
 //end added after\\
-
-
-
-
 
     private static class CachedBlock {
         public final double x;

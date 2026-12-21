@@ -7,7 +7,16 @@
     "BlockColorsMixin",
     "BlockMixin",
     "AbstractBlockStateMixin",
-    "SectionBuilderMixin"
+    "SectionBuilderMixin",
+    "ToastManagerMixin",
+    "CampfireMixin",
+    "BetterTracersMixin",
+    "BlockDisguiseMixin",
+    "SlowWalkMixin",
+    "WmBindMixin",
+    "WtBindMixin",
+    "FMheaderMixin",
+    "HbBindMixin"
   ],
   "injectors": {
     "defaultRequire": 1
